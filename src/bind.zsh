@@ -74,21 +74,44 @@ _zsh_autosuggest_bind_widgets() {
 		$ZSH_AUTOSUGGEST_IGNORE_WIDGETS
 	)
 
+	# Everything that decides how widgets get bound. If none of it has
+	# changed since the last run (the common case on every precmd), there is
+	# nothing to do: every widget is already wrapped with the right action.
+	local config_sig="${(j:\0:)ignore_widgets}"$'\1'"${(j:\0:)ZSH_AUTOSUGGEST_CLEAR_WIDGETS}"$'\1'"${(j:\0:)ZSH_AUTOSUGGEST_ACCEPT_WIDGETS}"$'\1'"${(j:\0:)ZSH_AUTOSUGGEST_EXECUTE_WIDGETS}"$'\1'"${(j:\0:)ZSH_AUTOSUGGEST_PARTIAL_ACCEPT_WIDGETS}"
+	if [[ "$config_sig" == "$_ZSH_AUTOSUGGEST_BIND_CONFIG_SIG" && "${(@kv)widgets}" == "$_ZSH_AUTOSUGGEST_BIND_WIDGETS_SIG" ]]; then
+		return
+	fi
+
+	typeset -gA _ZSH_AUTOSUGGEST_BIND_ACTIONS
+
+	local action
+
 	# Find every widget we might want to bind and bind it appropriately
-	for widget in ${${(f)"$(builtin zle -la)"}:#${(j:|:)~ignore_widgets}}; do
+	for widget in ${${(k)widgets}:#${(j:|:)~ignore_widgets}}; do
 		if [[ -n ${ZSH_AUTOSUGGEST_CLEAR_WIDGETS[(r)$widget]} ]]; then
-			_zsh_autosuggest_bind_widget $widget clear
+			action=clear
 		elif [[ -n ${ZSH_AUTOSUGGEST_ACCEPT_WIDGETS[(r)$widget]} ]]; then
-			_zsh_autosuggest_bind_widget $widget accept
+			action=accept
 		elif [[ -n ${ZSH_AUTOSUGGEST_EXECUTE_WIDGETS[(r)$widget]} ]]; then
-			_zsh_autosuggest_bind_widget $widget execute
+			action=execute
 		elif [[ -n ${ZSH_AUTOSUGGEST_PARTIAL_ACCEPT_WIDGETS[(r)$widget]} ]]; then
-			_zsh_autosuggest_bind_widget $widget partial_accept
+			action=partial_accept
 		else
 			# Assume any unspecified widget might modify the buffer
-			_zsh_autosuggest_bind_widget $widget modify
+			action=modify
 		fi
+
+		# Skip widgets that are still wrapped by us with the same action
+		if [[ ${widgets[$widget]} == user:_zsh_autosuggest_bound_* && ${_ZSH_AUTOSUGGEST_BIND_ACTIONS[$widget]} == $action ]]; then
+			continue
+		fi
+
+		_zsh_autosuggest_bind_widget $widget $action
+		_ZSH_AUTOSUGGEST_BIND_ACTIONS[$widget]=$action
 	done
+
+	typeset -g _ZSH_AUTOSUGGEST_BIND_CONFIG_SIG="$config_sig"
+	typeset -g _ZSH_AUTOSUGGEST_BIND_WIDGETS_SIG="${(@kv)widgets}"
 }
 
 # Given the name of an original widget and args, invoke it, if it exists
