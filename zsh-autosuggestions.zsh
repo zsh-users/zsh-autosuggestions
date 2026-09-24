@@ -669,6 +669,20 @@ _zsh_autosuggest_strategy_history() {
 		return
 	fi
 
+	# Look through the 128 most recent entries one by one first. Any access to
+	# the whole $history array costs time proportional to the size of the
+	# history, even when the match is the latest entry, while looking up
+	# single entries by event number is cheap.
+	local -i histnum=$((HISTCMD - 1)) stop=$((HISTCMD - 1 - 128))
+	local entry
+	for (( ; histnum > stop && histnum > 0; histnum-- )); do
+		entry="${history[$histnum]}"
+		if [[ -n "$entry" && "$entry" == $~pattern ]]; then
+			suggestion="$entry"
+			return
+		fi
+	done
+
 	# Give the first history item matching the pattern as the suggestion
 	# - (r) subscript flag makes the pattern match on values
 	suggestion="${history[(r)$pattern]}"
