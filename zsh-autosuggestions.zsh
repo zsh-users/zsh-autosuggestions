@@ -658,9 +658,25 @@ _zsh_autosuggest_strategy_history() {
 		pattern="($pattern)~($ZSH_AUTOSUGGEST_HISTORY_IGNORE)"
 	fi
 
+	typeset -g suggestion=
+
+	# A longer prefix can only match a subset of what a shorter one matched,
+	# so if a shorter prefix found nothing in this same history, neither will
+	# this one. This makes typing a new command cost one search, not one per
+	# keystroke. HISTCMD changes whenever an entry is added to the history.
+	local miss_key="$HISTCMD"$'\0'"$ZSH_AUTOSUGGEST_HISTORY_IGNORE"
+	if [[ -n "$_ZSH_AUTOSUGGEST_HISTORY_MISS_PREFIX" && "$_ZSH_AUTOSUGGEST_HISTORY_MISS_KEY" == "$miss_key" && "$1" == "$_ZSH_AUTOSUGGEST_HISTORY_MISS_PREFIX"* ]]; then
+		return
+	fi
+
 	# Give the first history item matching the pattern as the suggestion
 	# - (r) subscript flag makes the pattern match on values
-	typeset -g suggestion="${history[(r)$pattern]}"
+	suggestion="${history[(r)$pattern]}"
+
+	if [[ -z "$suggestion" ]]; then
+		typeset -g _ZSH_AUTOSUGGEST_HISTORY_MISS_PREFIX="$1"
+		typeset -g _ZSH_AUTOSUGGEST_HISTORY_MISS_KEY="$miss_key"
+	fi
 }
 
 #--------------------------------------------------------------------#
