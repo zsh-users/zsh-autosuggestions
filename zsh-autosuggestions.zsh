@@ -348,7 +348,11 @@ _zsh_autosuggest_modify() {
 
 # Fetch a new suggestion based on what's currently in the buffer
 _zsh_autosuggest_fetch() {
-	if (( ${+ZSH_AUTOSUGGEST_USE_ASYNC} )); then
+	# Strategies that only look at in-memory history are cheaper to run inline
+	# than the fork, pipe and fd handler that an async request costs, and only
+	# inline can they keep state (such as the history miss cache) between
+	# keystrokes. Go async only when a strategy that may be slow is configured.
+	if (( ${+ZSH_AUTOSUGGEST_USE_ASYNC} )) && [[ -n ${${=ZSH_AUTOSUGGEST_STRATEGY}:#history} ]]; then
 		_zsh_autosuggest_async_request "$BUFFER"
 	else
 		local suggestion
