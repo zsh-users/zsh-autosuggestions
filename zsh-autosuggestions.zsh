@@ -760,6 +760,10 @@ _zsh_autosuggest_fetch_suggestion() {
 # Async                                                              #
 #--------------------------------------------------------------------#
 
+_zsh_autosuggest_async_open() {
+	builtin exec {_ZSH_AUTOSUGGEST_ASYNC_FD}<"$1"
+}
+
 _zsh_autosuggest_async_request() {
 	zmodload zsh/system 2>/dev/null # For `$sysparams`
 
@@ -788,8 +792,9 @@ _zsh_autosuggest_async_request() {
 		fi
 	fi
 
-	# Fork a process to fetch a suggestion and open a pipe to read from it
-	builtin exec {_ZSH_AUTOSUGGEST_ASYNC_FD}< <(
+	# Pass the process substitution as an argument so zsh < 5.8 doesn't
+	# put the fetch process in the terminal's foreground process group.
+	_zsh_autosuggest_async_open <(
 		# Tell parent process our pid
 		echo $sysparams[pid]
 
@@ -798,11 +803,6 @@ _zsh_autosuggest_async_request() {
 		_zsh_autosuggest_fetch_suggestion "$1"
 		echo -nE "$suggestion"
 	)
-
-	# There's a weird bug here where ^C stops working unless we force a fork
-	# See https://github.com/zsh-users/zsh-autosuggestions/issues/364
-	autoload -Uz is-at-least
-	is-at-least 5.8 || command true
 
 	# Read the pid from the child process
 	read _ZSH_AUTOSUGGEST_CHILD_PID <&$_ZSH_AUTOSUGGEST_ASYNC_FD

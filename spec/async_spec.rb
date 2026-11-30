@@ -1,3 +1,6 @@
+require 'shellwords'
+require 'tmpdir'
+
 context 'with asynchronous suggestions enabled' do
   let(:options) { ["ZSH_AUTOSUGGEST_USE_ASYNC="] }
 
@@ -63,6 +66,54 @@ context 'with asynchronous suggestions enabled' do
       session.send_keys('echo')
 
       wait_for { session.content }.to eq("e\necho")
+    end
+  end
+
+  it 'starts a new prompt when pressing ^C during a suggestion fetch' do
+    skip 'Asynchronous suggestions require v5.0.8 to be enabled by default' if session.zsh_version < Gem::Version.new('5.0.8')
+
+    Dir.mktmpdir do |directory|
+      ready = File.join(directory, 'ready')
+      interrupted = File.join(directory, 'interrupted')
+      true_command = File.join(directory, 'true')
+      setup = File.join(directory, 'setup.zsh')
+
+      # Extend the foreground window of the old zsh workaround without changing its exit status.
+      File.write(true_command, <<~SH)
+        #!/bin/sh
+        trap 'exit 0' INT
+        : > #{Shellwords.escape(ready)}
+        sleep 5
+      SH
+      File.chmod(0o700, true_command)
+
+      File.write(setup, <<~ZSH)
+        _zsh_autosuggest_strategy_slow() { sleep 5; }
+        ZSH_AUTOSUGGEST_STRATEGY=(slow)
+        path=(#{Shellwords.escape(directory)} $path)
+
+        _start_fetch() {
+          BUFFER='echo unfinished'
+          CURSOR=$#BUFFER
+          zle autosuggest-fetch
+          : > #{Shellwords.escape(ready)}
+        }
+        zle -N _start_fetch
+        bindkey '^G' _start_fetch
+
+        _record_prompt() {
+          if [[ -e #{Shellwords.escape(ready)} ]]; then
+            : > #{Shellwords.escape(interrupted)}
+          fi
+        }
+        add-zsh-hook precmd _record_prompt
+      ZSH
+
+      session.run_command("source #{Shellwords.escape(setup)}").clear_screen
+      session.send_keys('C-g')
+      wait_for { File.exist?(ready) }.to eq(true)
+      session.send_keys('C-c')
+      wait_for { File.exist?(interrupted) }.to eq(true)
     end
   end
 end
