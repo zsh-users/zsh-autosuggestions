@@ -348,7 +348,11 @@ _zsh_autosuggest_modify() {
 
 # Fetch a new suggestion based on what's currently in the buffer
 _zsh_autosuggest_fetch() {
-	if (( ${+ZSH_AUTOSUGGEST_USE_ASYNC} )); then
+	# Strategies that only look at in-memory history are cheaper to run inline
+	# than the fork, pipe and fd handler that an async request costs, and only
+	# inline can they keep state (such as the history miss cache) between
+	# keystrokes. Go async only when a strategy that may be slow is configured.
+	if (( ${+ZSH_AUTOSUGGEST_USE_ASYNC} )) && [[ -n ${${=ZSH_AUTOSUGGEST_STRATEGY}:#history} ]]; then
 		_zsh_autosuggest_async_request "$BUFFER"
 	else
 		local suggestion
@@ -658,9 +662,39 @@ _zsh_autosuggest_strategy_history() {
 		pattern="($pattern)~($ZSH_AUTOSUGGEST_HISTORY_IGNORE)"
 	fi
 
+	typeset -g suggestion=
+
+	# A longer prefix can only match a subset of what a shorter one matched,
+	# so if a shorter prefix found nothing in this same history, neither will
+	# this one. This makes typing a new command cost one search, not one per
+	# keystroke. HISTCMD changes whenever an entry is added to the history.
+	local miss_key="$HISTCMD"$'\0'"$ZSH_AUTOSUGGEST_HISTORY_IGNORE"
+	if [[ -n "$_ZSH_AUTOSUGGEST_HISTORY_MISS_PREFIX" && "$_ZSH_AUTOSUGGEST_HISTORY_MISS_KEY" == "$miss_key" && "$1" == "$_ZSH_AUTOSUGGEST_HISTORY_MISS_PREFIX"* ]]; then
+		return
+	fi
+
+	# Look through the 128 most recent entries one by one first. Any access to
+	# the whole $history array costs time proportional to the size of the
+	# history, even when the match is the latest entry, while looking up
+	# single entries by event number is cheap.
+	local -i histnum=$((HISTCMD - 1)) stop=$((HISTCMD - 1 - 128))
+	local entry
+	for (( ; histnum > stop && histnum > 0; histnum-- )); do
+		entry="${history[$histnum]}"
+		if [[ -n "$entry" && "$entry" == $~pattern ]]; then
+			suggestion="$entry"
+			return
+		fi
+	done
+
 	# Give the first history item matching the pattern as the suggestion
 	# - (r) subscript flag makes the pattern match on values
-	typeset -g suggestion="${history[(r)$pattern]}"
+	suggestion="${history[(r)$pattern]}"
+
+	if [[ -z "$suggestion" ]]; then
+		typeset -g _ZSH_AUTOSUGGEST_HISTORY_MISS_PREFIX="$1"
+		typeset -g _ZSH_AUTOSUGGEST_HISTORY_MISS_KEY="$miss_key"
+	fi
 }
 
 #--------------------------------------------------------------------#
