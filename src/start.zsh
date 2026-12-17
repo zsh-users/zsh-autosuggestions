@@ -9,8 +9,9 @@ _zsh_autosuggest_start() {
 	# wrappers. Specifically, highlighting breaks if our widgets are wrapped by
 	# zsh-syntax-highlighting widgets. This also allows modifications to the
 	# widget list variables to take effect on the next precmd. However this has
-	# a decent performance hit, so users can set ZSH_AUTOSUGGEST_MANUAL_REBIND
-	# to disable the automatic re-binding.
+	# a small cost (the widget table is compared against the last run and only
+	# changed widgets are re-bound), and users can still set
+	# ZSH_AUTOSUGGEST_MANUAL_REBIND to disable the automatic re-binding.
 	if (( ${+ZSH_AUTOSUGGEST_MANUAL_REBIND} )); then
 		add-zsh-hook -d precmd _zsh_autosuggest_start
 	fi
