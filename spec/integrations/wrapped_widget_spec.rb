@@ -37,3 +37,20 @@ describe 'a wrapped widget' do
     end
   end
 end
+
+describe 'a wrapped built-in widget with arguments' do
+  let(:before_sourcing) do
+    -> do
+      session.
+        run_command('bindkey -e').
+        run_command('copy-argument() { zle copy-region-as-kill -- "hello world"; BUFFER=$CUTBUFFER; CURSOR=${#BUFFER} }').
+        run_command('zle -N copy-argument').
+        run_command('bindkey "^G" copy-argument')
+    end
+  end
+
+  it 'forwards the explicit argument rather than copying the selected region' do
+    session.send_string('echo abc def').send_keys('C-g')
+    wait_for { session.content }.to eq('hello world')
+  end
+end
