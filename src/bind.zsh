@@ -34,7 +34,18 @@ _zsh_autosuggest_bind_widget() {
 		# Built-in widget
 		builtin)
 			_zsh_autosuggest_incr_bind_count $widget
-			eval "_zsh_autosuggest_orig_${(q)widget}() { zle .${(q)widget} }"
+			case $widget in
+				run-help|which-command)
+					eval "_zsh_autosuggest_orig_${(q)widget}() {
+						zle .${(q)widget} || return
+						# These widgets use their invocation name as a command.
+						BUFFER=\${BUFFER#.}
+					}"
+					;;
+				*)
+					eval "_zsh_autosuggest_orig_${(q)widget}() { zle .${(q)widget} }"
+					;;
+			esac
 			zle -N $prefix$bind_count-$widget _zsh_autosuggest_orig_$widget
 			;;
 
